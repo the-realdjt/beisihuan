@@ -1,0 +1,1912 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>探索北京四环路 | 中关村一桥 → 惠新西桥</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #1a1e24;
+      font-family: "Inter", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #ffffff;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+
+    canvas#webgl-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ================= HUD OVERLAY ================= */
+    #hud {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    /* Top-Left Mission & Mileage */
+    .hud-top-left {
+      position: absolute;
+      top: 20px;
+      left: 24px;
+      background: linear-gradient(135deg, rgba(14, 18, 26, 0.78), rgba(14, 18, 26, 0.45));
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-left: 4px solid #10b981;
+      border-radius: 12px;
+      padding: 12px 18px;
+      min-width: 280px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .hud-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      color: #f8fafc;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+    }
+
+    .hud-subtitle {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+
+    .mileage-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-top: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mileage-val {
+      font-size: 20px;
+      font-weight: 800;
+      color: #34d399;
+    }
+
+    .mileage-total {
+      font-size: 13px;
+      color: #cbd5e1;
+      font-weight: 500;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 999px;
+      margin-top: 6px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #10b981, #38bdf8);
+      border-radius: 999px;
+      transition: width 0.1s linear;
+    }
+
+    .bridge-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      font-size: 12px;
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      padding: 3px 9px;
+      border-radius: 6px;
+    }
+
+    /* Top-Right Status Pill */
+    .hud-top-right {
+      position: absolute;
+      top: 20px;
+      right: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    .status-pill {
+      background: rgba(14, 18, 26, 0.65);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      padding: 7px 14px;
+      font-size: 12px;
+      color: #e2e8f0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 8px #22c55e;
+    }
+
+    /* Bottom-Left GTA Radar & Speedometer */
+    .hud-bottom-left {
+      position: absolute;
+      bottom: 22px;
+      left: 24px;
+      display: flex;
+      align-items: flex-end;
+      gap: 16px;
+    }
+
+    .radar-wrap {
+      position: relative;
+      width: 148px;
+      height: 148px;
+      border-radius: 50%;
+      background: rgba(12, 16, 24, 0.85);
+      border: 3px solid rgba(255, 255, 255, 0.78);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), inset 0 0 18px rgba(0, 0, 0, 0.8);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    #radar-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .radar-north {
+      position: absolute;
+      top: 5px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.9);
+      color: #f8fafc;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+    }
+
+    .speed-panel {
+      background: linear-gradient(135deg, rgba(14, 18, 26, 0.8), rgba(14, 18, 26, 0.5));
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 14px;
+      padding: 12px 18px;
+      min-width: 230px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+    }
+
+    .road-name-cn {
+      font-size: 16px;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.2;
+    }
+
+    .road-name-en {
+      font-size: 11px;
+      color: #94a3b8;
+      margin-bottom: 8px;
+    }
+
+    .speed-row {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .speed-num {
+      font-size: 38px;
+      font-weight: 800;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      color: #f8fafc;
+      text-shadow: 0 2px 10px rgba(56, 189, 248, 0.35);
+    }
+
+    .speed-unit {
+      font-size: 13px;
+      color: #94a3b8;
+      font-weight: 600;
+    }
+
+    .gear-badge {
+      margin-left: auto;
+      font-size: 20px;
+      font-weight: 800;
+      color: #38bdf8;
+      background: rgba(56, 189, 248, 0.15);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      padding: 2px 10px;
+      border-radius: 8px;
+    }
+
+    .controls-hint {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 11px;
+      color: #cbd5e1;
+      letter-spacing: 0.2px;
+    }
+
+    /* Toast notification */
+    #toast {
+      position: absolute;
+      top: 86px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #f8fafc;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      transition: opacity 0.25s, transform 0.25s;
+      pointer-events: none;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ================= START & FINISH OVERLAYS ================= */
+    .modal-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, rgba(15, 23, 42, 0.55), rgba(8, 12, 20, 0.85));
+      backdrop-filter: blur(6px);
+      transition: opacity 0.35s ease;
+    }
+
+    .modal-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .modal-card {
+      background: linear-gradient(160deg, rgba(22, 28, 40, 0.94), rgba(14, 18, 28, 0.96));
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 20px;
+      padding: 30px 34px;
+      max-width: 480px;
+      width: 90%;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    .modal-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: #34d399;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .modal-card h1 {
+      font-size: 26px;
+      font-weight: 800;
+      margin-bottom: 8px;
+      color: #ffffff;
+    }
+
+    .modal-card p {
+      font-size: 14px;
+      color: #cbd5e1;
+      line-height: 1.6;
+      margin-bottom: 18px;
+    }
+
+    .route-chips {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      margin-bottom: 22px;
+    }
+
+    .route-chip {
+      font-size: 11px;
+      color: #e2e8f0;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 4px 9px;
+      border-radius: 6px;
+    }
+
+    .route-chip.highlight {
+      color: #fde68a;
+      border-color: rgba(245, 158, 11, 0.45);
+      background: rgba(245, 158, 11, 0.14);
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 13px 22px;
+      font-size: 15px;
+      font-weight: 700;
+      color: #ffffff;
+      background: linear-gradient(135deg, #10b981, #0ea5e9);
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 8px 22px rgba(14, 165, 233, 0.35);
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 26px rgba(14, 165, 233, 0.5);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+
+    .btn-secondary {
+      margin-top: 10px;
+      width: 100%;
+      padding: 11px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #e2e8f0;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 12px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .stat-box {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 10px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    .stat-value {
+      font-size: 20px;
+      font-weight: 800;
+      color: #38bdf8;
+      margin-top: 2px;
+    }
+
+    /* ================= MOBILE TOUCH CONTROLS ================= */
+    #touch-controls {
+      position: absolute;
+      bottom: 20px;
+      right: 20px;
+      z-index: 20;
+      display: none;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .touch-btn {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.72);
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      color: #ffffff;
+      font-size: 18px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(6px);
+      touch-action: none;
+    }
+
+    .touch-btn:active, .touch-btn.active {
+      background: rgba(16, 185, 129, 0.75);
+      border-color: #34d399;
+      transform: scale(0.94);
+    }
+
+    @media (max-width: 768px) {
+      .hud-top-left {
+        top: 12px;
+        left: 12px;
+        min-width: 220px;
+        padding: 9px 12px;
+      }
+      .hud-top-right {
+        display: none;
+      }
+      .hud-bottom-left {
+        bottom: 12px;
+        left: 12px;
+        gap: 10px;
+      }
+      .radar-wrap {
+        width: 96px;
+        height: 96px;
+      }
+      .speed-panel {
+        min-width: 150px;
+        padding: 8px 12px;
+      }
+      .speed-num {
+        font-size: 28px;
+      }
+      .controls-hint {
+        display: none;
+      }
+      #touch-controls {
+        display: flex;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="webgl-canvas"></canvas>
+
+    <!-- HUD Overlay -->
+    <div id="hud">
+      <!-- Top Left: Route & Mileage -->
+      <div class="hud-top-left">
+        <div class="hud-title">探索北京四环路 | 北四环东行</div>
+        <div class="hud-subtitle">中关村一桥 → 惠新西桥</div>
+        <div class="mileage-row">
+          <span class="mileage-val" id="hud-mileage">0.0 km</span>
+          <span class="mileage-total">/ 8.5 km</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="hud-progress"></div>
+        </div>
+        <div class="bridge-badge">
+          <span>📍</span>
+          <span id="hud-bridge">当前路段：中关村一桥</span>
+        </div>
+      </div>
+
+      <!-- Top Right: Camera & Mode Status -->
+      <div class="hud-top-right">
+        <div class="status-pill">
+          <span class="status-dot"></span>
+          <span id="hud-cam-mode">视角：第三人称追尾</span>
+        </div>
+      </div>
+
+      <!-- Toast Message -->
+      <div id="toast">已切换视角</div>
+
+      <!-- Bottom Left: GTA Radar & Speedometer -->
+      <div class="hud-bottom-left">
+        <div class="radar-wrap">
+          <canvas id="radar-canvas" width="148" height="148"></canvas>
+          <div class="radar-north">E</div>
+        </div>
+        <div class="speed-panel">
+          <div class="road-name-cn" id="hud-road-cn">北四环西路</div>
+          <div class="road-name-en" id="hud-road-en">North 4th Ring Rd West</div>
+          <div class="speed-row">
+            <span class="speed-num" id="hud-speed">0</span>
+            <span class="speed-unit">km/h</span>
+            <span class="gear-badge" id="hud-gear">D1</span>
+          </div>
+          <div class="controls-hint">WASD 驾驶 | Space 手刹 | V 视角 | R 重置</div>
+        </div>
+      </div>
+
+      <!-- Touch Controls for Mobile -->
+      <div id="touch-controls">
+        <button class="touch-btn" id="btn-left">◀</button>
+        <button class="touch-btn" id="btn-right">▶</button>
+        <button class="touch-btn" id="btn-brake">刹</button>
+        <button class="touch-btn" id="btn-gas">油</button>
+      </div>
+    </div>
+
+    <!-- Start Overlay -->
+    <div class="modal-overlay" id="start-modal">
+      <div class="modal-card">
+        <div class="modal-tag">BEIJING 4TH RING 3D SIM</div>
+        <h1>北京北四环驾驶模拟</h1>
+        <p>
+          驾驶电动性能轿跑，沿真实桥区顺序从<strong>中关村一桥</strong>一路向东疾驰至<strong>惠新西桥</strong>，途经学院区与奥林匹克公园（鸟巢、水立方、奥林匹克塔）。
+        </p>
+        <div class="route-chips">
+          <span class="route-chip">中关村一桥</span>
+          <span class="route-chip">保福寺桥</span>
+          <span class="route-chip">学院桥</span>
+          <span class="route-chip">志新桥</span>
+          <span class="route-chip">健翔桥</span>
+          <span class="route-chip highlight">北辰桥·鸟巢</span>
+          <span class="route-chip">安慧桥</span>
+          <span class="route-chip">惠新西桥</span>
+        </div>
+        <button class="btn-primary" id="btn-start">立即发车 (Start Driving)</button>
+      </div>
+    </div>
+
+    <!-- Finish Overlay -->
+    <div class="modal-overlay hidden" id="finish-modal">
+      <div class="modal-card">
+        <div class="modal-tag">ROUTE COMPLETED</div>
+        <h1>已抵达惠新西桥！</h1>
+        <p>你已完成北四环中关村一桥至惠新西桥 8.5 公里全程探索。</p>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-label">全程用时</div>
+            <div class="stat-value" id="stat-time">00:00</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">最高车速</div>
+            <div class="stat-value" id="stat-topspeed">0 km/h</div>
+          </div>
+        </div>
+        <button class="btn-primary" id="btn-restart">从头再跑一圈</button>
+        <button class="btn-secondary" id="btn-continue">继续自由巡航</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 北京北四环 3D 驾驶模拟 (中关村一桥 -> 惠新西桥, 8.5 km)
+     * Coordinate system:
+     *   -Z: Eastbound driving direction (0 -> -8500 meters)
+     *   +X: South (Right side of eastbound road)
+     *   -X: North (Left side of eastbound road; Bird's Nest / Olympic Park sit on -X side)
+     *   +Y: Up
+     */
+
+    // ================= 1. ROUTE & BRIDGE DATA =================
+    const TOTAL_LENGTH = 8500; // 8.5 km in meters
+    const BRIDGES = [
+      { z: -120,  km: 0.0, name: "中关村一桥", sub: "中关村大街 · 海淀黄庄", roadCN: "北四环西路", roadEN: "North 4th Ring Rd West",  led: "欢迎进入北四环 限速 80", type: "interchange" },
+      { z: -1400, km: 1.4, name: "保福寺桥",   sub: "中关村东路 · 科学院",   roadCN: "北四环西路", roadEN: "North 4th Ring Rd West",  led: "前方车流平稳 保持车距", type: "overpass" },
+      { z: -2800, km: 2.8, name: "学院桥",     sub: "学院路 · 高校园区",     roadCN: "北四环中路", roadEN: "North 4th Ring Rd Middle", led: "注意右侧入口 汇入车辆", type: "pedestrian" },
+      { z: -4100, km: 4.1, name: "志新桥",     sub: "志新路 · 牡丹园",       roadCN: "北四环中路", roadEN: "North 4th Ring Rd Middle", led: "严禁占用应急车道", type: "overpass" },
+      { z: -5300, km: 5.3, name: "健翔桥",     sub: "京藏高速 · G6 出口",    roadCN: "北四环中路", roadEN: "North 4th Ring Rd Middle", led: "京藏高速出口 请提前变道", type: "interchange" },
+      { z: -6400, km: 6.4, name: "北辰桥",     sub: "亚运村 · 鸟巢 · 北辰东路", roadCN: "北四环中路", roadEN: "North 4th Ring Rd Middle", led: "奥林匹克公园 左侧地标", type: "interchange" },
+      { z: -7500, km: 7.5, name: "安慧桥",     sub: "安定路 · 亚运村",       roadCN: "北四环中路", roadEN: "North 4th Ring Rd Middle", led: "前方车流平稳 保持车距", type: "overpass" },
+      { z: -8500, km: 8.5, name: "惠新西桥",   sub: "惠新西街 · 终点",       roadCN: "北四环东路", roadEN: "North 4th Ring Rd East",   led: "已抵达惠新西桥 祝您平安", type: "interchange" }
+    ];
+
+    // ================= 2. GLOBAL STATE =================
+    let scene, camera, renderer, clock;
+    let playerCar, playerWheels = [], taillightMat;
+    let trafficCars = [];
+    let radarCtx;
+
+    let gameStarted = false;
+    let finishTriggered = false;
+    let startTime = 0;
+    let topSpeedKmh = 0;
+
+    // Camera modes: 0 = Chase, 1 = Close Chase, 2 = Hood
+    let cameraMode = 0;
+    const cameraModeNames = ["第三人称追尾", "近距动感视角", "引擎盖第一视角"];
+
+    // Player physics state
+    const carState = {
+      x: 7.5,          // Lane 2 (Eastbound lanes: 3.5, 7.5, 11.5, 15.5)
+      z: -10,
+      speed: 0,        // m/s
+      yaw: 0,          // radians
+      steerAngle: 0,
+      pitch: 0,
+      roll: 0,
+      shake: 0,
+      braking: false
+    };
+
+    // Input state
+    const keys = {
+      up: false, down: false, left: false, right: false, space: false
+    };
+
+    // ================= 3. PROCEDURAL TEXTURE GENERATORS =================
+    function createAsphaltTexture() {
+      const c = document.createElement("canvas");
+      c.width = 1024;
+      c.height = 1024;
+      const ctx = c.getContext("2d");
+
+      // Base warm-dark Beijing asphalt
+      ctx.fillStyle = "#36393f";
+      ctx.fillRect(0, 0, 1024, 1024);
+
+      // Subtle noise grain
+      for (let i = 0; i < 45000; i++) {
+        const x = Math.random() * 1024;
+        const y = Math.random() * 1024;
+        const v = 42 + Math.floor(Math.random() * 34);
+        ctx.fillStyle = `rgb(${v},${v},${v + 2})`;
+        ctx.fillRect(x, y, 2, 2);
+      }
+
+      // 4 lanes across width (each lane = 256px)
+      // Tire wear tracks per lane
+      for (let lane = 0; lane < 4; lane++) {
+        const cx = lane * 256 + 128;
+        const grad1 = ctx.createLinearGradient(cx - 70, 0, cx - 25, 0);
+        grad1.addColorStop(0, "rgba(20,22,25,0)");
+        grad1.addColorStop(0.5, "rgba(20,22,25,0.28)");
+        grad1.addColorStop(1, "rgba(20,22,25,0)");
+        ctx.fillStyle = grad1;
+        ctx.fillRect(cx - 70, 0, 45, 1024);
+
+        const grad2 = ctx.createLinearGradient(cx + 25, 0, cx + 70, 0);
+        grad2.addColorStop(0, "rgba(20,22,25,0)");
+        grad2.addColorStop(0.5, "rgba(20,22,25,0.28)");
+        grad2.addColorStop(1, "rgba(20,22,25,0)");
+        ctx.fillStyle = grad2;
+        ctx.fillRect(cx + 25, 0, 45, 1024);
+      }
+
+      // Solid white edge lines
+      ctx.fillStyle = "rgba(242, 244, 248, 0.9)";
+      ctx.fillRect(10, 0, 12, 1024);
+      ctx.fillRect(1002, 0, 12, 1024);
+
+      // Dashed white lane dividers (3 inner dividers)
+      ctx.fillStyle = "rgba(238, 241, 245, 0.85)";
+      for (let lane = 1; lane <= 3; lane++) {
+        const lx = lane * 256 - 5;
+        for (let y = 0; y < 1024; y += 256) {
+          ctx.fillRect(lx, y + 30, 10, 120);
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(1, TOTAL_LENGTH / 28);
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    function createHighwaySignTexture(bridge) {
+      const c = document.createElement("canvas");
+      c.width = 1024;
+      c.height = 512;
+      const ctx = c.getContext("2d");
+
+      // Authentic Chinese Expressway Green
+      ctx.fillStyle = "#0b6e45";
+      ctx.fillRect(0, 0, 1024, 512);
+
+      // White border
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 14;
+      ctx.strokeRect(20, 20, 984, 472);
+
+      // Top title
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.font = "bold 76px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+      ctx.fillText("四环路  " + bridge.name, 512, 120);
+
+      ctx.font = "600 32px 'Inter', sans-serif";
+      ctx.fillStyle = "#d1fae5";
+      ctx.fillText(bridge.roadEN + "  |  " + bridge.km.toFixed(1) + " km", 512, 170);
+
+      // Divider line
+      ctx.strokeStyle = "rgba(255,255,255,0.65)";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(56, 205);
+      ctx.lineTo(968, 205);
+      ctx.stroke();
+
+      // Sub destinations
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 54px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+      ctx.fillText(bridge.sub, 512, 290);
+
+      // Speed limit & downward arrows
+      ctx.font = "bold 46px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+      ctx.fillStyle = "#fef08a";
+      ctx.fillText("限速 80", 512, 375);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 66px sans-serif";
+      ctx.fillText("↓          ↓          ↓", 512, 455);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function createLedSignTexture(text) {
+      const c = document.createElement("canvas");
+      c.width = 512;
+      c.height = 256;
+      const ctx = c.getContext("2d");
+
+      ctx.fillStyle = "#111317";
+      ctx.fillRect(0, 0, 512, 256);
+
+      ctx.strokeStyle = "#374151";
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, 496, 240);
+
+      // Subtle LED dot matrix background
+      ctx.fillStyle = "rgba(255, 190, 60, 0.06)";
+      for (let x = 24; x < 490; x += 14) {
+        for (let y = 24; y < 236; y += 14) {
+          ctx.fillRect(x, y, 4, 4);
+        }
+      }
+
+      // Glowing amber LED text
+      ctx.fillStyle = "#fbbf24";
+      ctx.shadowColor = "#f59e0b";
+      ctx.shadowBlur = 12;
+      ctx.textAlign = "center";
+      ctx.font = "bold 48px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+
+      const parts = text.split(" ");
+      if (parts.length >= 2) {
+        ctx.fillText(parts[0], 256, 112);
+        ctx.fillText(parts.slice(1).join(" "), 256, 182);
+      } else {
+        ctx.fillText(text, 256, 145);
+      }
+
+      return new THREE.CanvasTexture(c);
+    }
+
+    function createBuildingTexture(style) {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 512;
+      const ctx = c.getContext("2d");
+
+      if (style === "glass") {
+        // Modern Zhongguancun / Yayuncun glass curtain wall
+        const grad = ctx.createLinearGradient(0, 0, 256, 512);
+        grad.addColorStop(0, "#3b526b");
+        grad.addColorStop(0.5, "#4e6a85");
+        grad.addColorStop(1, "#2c3e50");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 256, 512);
+
+        for (let y = 8; y < 504; y += 24) {
+          for (let x = 8; x < 248; x += 28) {
+            const lit = Math.random() > 0.72;
+            ctx.fillStyle = lit ? "rgba(254, 243, 199, 0.55)" : "rgba(186, 230, 253, 0.25)";
+            ctx.fillRect(x, y, 22, 16);
+          }
+        }
+      } else if (style === "residential") {
+        // Warm Beijing residential tower
+        ctx.fillStyle = "#b8afa3";
+        ctx.fillRect(0, 0, 256, 512);
+        for (let y = 12; y < 500; y += 32) {
+          for (let x = 14; x < 242; x += 38) {
+            ctx.fillStyle = Math.random() > 0.78 ? "#fef08a" : "#334155";
+            ctx.fillRect(x, y, 26, 20);
+          }
+        }
+      } else {
+        // Concrete/office tower
+        ctx.fillStyle = "#8a929a";
+        ctx.fillRect(0, 0, 256, 512);
+        for (let y = 10; y < 500; y += 28) {
+          ctx.fillStyle = "#374151";
+          ctx.fillRect(10, y, 236, 15);
+          ctx.fillStyle = "rgba(147, 197, 253, 0.35)";
+          for (let x = 14; x < 240; x += 26) {
+            ctx.fillRect(x, y + 2, 18, 11);
+          }
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createWaterCubeTexture() {
+      const c = document.createElement("canvas");
+      c.width = 512;
+      c.height = 256;
+      const ctx = c.getContext("2d");
+
+      const grad = ctx.createLinearGradient(0, 0, 512, 256);
+      grad.addColorStop(0, "#0284c7");
+      grad.addColorStop(0.5, "#38bdf8");
+      grad.addColorStop(1, "#0369a1");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 256);
+
+      // ETFE bubble cells
+      ctx.strokeStyle = "rgba(224, 242, 254, 0.85)";
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 65; i++) {
+        const cx = Math.random() * 512;
+        const cy = Math.random() * 256;
+        const r = 16 + Math.random() * 22;
+        ctx.beginPath();
+        for (let s = 0; s < 6; s++) {
+          const a = (s / 6) * Math.PI * 2;
+          const px = cx + Math.cos(a) * r;
+          const py = cy + Math.sin(a) * r;
+          if (s === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = `rgba(186, 230, 253, ${0.12 + Math.random() * 0.25})`;
+        ctx.fill();
+        ctx.stroke();
+      }
+      return new THREE.CanvasTexture(c);
+    }
+
+    // ================= 4. SCENE & ENVIRONMENT BUILDER =================
+    function initScene() {
+      const canvas = document.getElementById("webgl-canvas");
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.1;
+
+      scene = new THREE.Scene();
+      // Warm late-afternoon Beijing sky haze
+      scene.background = new THREE.Color(0xcbd9e6);
+      scene.fog = new THREE.FogExp2(0xd6cfc7, 0.00115);
+
+      camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 1800);
+
+      // Lighting: Warm golden afternoon sun
+      const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x6b645c, 0.75);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfff1d6, 1.35);
+      sunLight.position.set(160, 220, 140);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 1024;
+      sunLight.shadow.mapSize.height = 1024;
+      sunLight.shadow.camera.near = 10;
+      sunLight.shadow.camera.far = 600;
+      scene.add(sunLight);
+
+      // Sky Dome Gradient
+      const skyGeo = new THREE.SphereGeometry(1400, 24, 16);
+      const skyMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: {
+          topColor: { value: new THREE.Color(0x5b8ec9) },
+          horizonColor: { value: new THREE.Color(0xeedcc8) },
+          bottomColor: { value: new THREE.Color(0xb8b2a8) }
+        },
+        vertexShader: `
+          varying vec3 vWorldPosition;
+          void main() {
+            vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+            vWorldPosition = worldPosition.xyz;
+            gl_Position = projectionMatrix * viewMatrix * worldPosition;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 topColor;
+          uniform vec3 horizonColor;
+          uniform vec3 bottomColor;
+          varying vec3 vWorldPosition;
+          void main() {
+            float h = normalize(vWorldPosition).y;
+            vec3 col = h > 0.0
+              ? mix(horizonColor, topColor, pow(h, 0.55))
+              : mix(horizonColor, bottomColor, clamp(-h * 4.0, 0.0, 1.0));
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      });
+      const skyDome = new THREE.Mesh(skyGeo, skyMat);
+      scene.add(skyDome);
+
+      buildHighway();
+      buildBridgesAndSigns();
+      buildOlympicLandmarks();
+      buildCitySkyline();
+      buildPlayerCar();
+      buildTrafficPool();
+
+      clock = new THREE.Clock();
+    }
+
+    function buildHighway() {
+      const roadLen = TOTAL_LENGTH + 600;
+      const roadCenterZ = -TOTAL_LENGTH / 2;
+
+      // Ground plane outside highway
+      const groundGeo = new THREE.PlaneGeometry(1600, roadLen + 800);
+      const groundMat = new THREE.MeshLambertMaterial({ color: 0x5c6356 });
+      const ground = new THREE.Mesh(groundGeo, groundMat);
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.set(0, -0.15, roadCenterZ);
+      scene.add(ground);
+
+      // Eastbound (Player) 4-lane asphalt: x = +1.5 to +17.5 (width 16, center +9.5)
+      const asphaltTex = createAsphaltTexture();
+      const roadMat = new THREE.MeshStandardMaterial({
+        map: asphaltTex,
+        roughness: 0.82,
+        metalness: 0.08
+      });
+
+      const eastRoad = new THREE.Mesh(new THREE.PlaneGeometry(16, roadLen), roadMat);
+      eastRoad.rotation.x = -Math.PI / 2;
+      eastRoad.position.set(9.5, 0, roadCenterZ);
+      eastRoad.receiveShadow = true;
+      scene.add(eastRoad);
+
+      // Westbound (Oncoming) 4-lane asphalt: x = -17.5 to -1.5 (width 16, center -9.5)
+      const westRoad = new THREE.Mesh(new THREE.PlaneGeometry(16, roadLen), roadMat);
+      westRoad.rotation.x = -Math.PI / 2;
+      westRoad.position.set(-9.5, 0, roadCenterZ);
+      scene.add(westRoad);
+
+      // Concrete Median Jersey Barrier (x = 0)
+      const concreteMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.9 });
+      const median = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.0, roadLen), concreteMat);
+      median.position.set(0, 0.5, roadCenterZ);
+      scene.add(median);
+
+      // Outer Concrete Curbs (x = ±18.4)
+      const curbL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.1, roadLen), concreteMat);
+      curbL.position.set(-18.4, 0.55, roadCenterZ);
+      scene.add(curbL);
+
+      const curbR = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.1, roadLen), concreteMat);
+      curbR.position.set(18.4, 0.55, roadCenterZ);
+      scene.add(curbR);
+
+      // Sound Barriers (声屏障) along both sides
+      const barrierGlassMat = new THREE.MeshStandardMaterial({
+        color: 0xb6c4cf,
+        roughness: 0.4,
+        metalness: 0.2,
+        transparent: true,
+        opacity: 0.72
+      });
+      const sbL = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.2, roadLen), barrierGlassMat);
+      sbL.position.set(-19.0, 2.5, roadCenterZ);
+      scene.add(sbL);
+
+      const sbR = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.2, roadLen), barrierGlassMat);
+      sbR.position.set(19.0, 2.5, roadCenterZ);
+      scene.add(sbR);
+
+      // InstancedMesh: Green Anti-Glare Plates (绿色防眩板) along median
+      const plateCount = Math.floor(roadLen / 4.5);
+      const plateGeo = new THREE.BoxGeometry(0.18, 0.85, 0.45);
+      const plateMat = new THREE.MeshStandardMaterial({ color: 0x1e6b43, roughness: 0.65 });
+      const plateMesh = new THREE.InstancedMesh(plateGeo, plateMat, plateCount);
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < plateCount; i++) {
+        dummy.position.set(0, 1.4, 200 - i * 4.5);
+        dummy.rotation.set(0, 0.25, 0);
+        dummy.updateMatrix();
+        plateMesh.setMatrixAt(i, dummy.matrix);
+      }
+      scene.add(plateMesh);
+
+      // InstancedMesh: Street Lamps along both sides
+      const lampCount = Math.floor(roadLen / 45) * 2;
+      const poleGeo = new THREE.CylinderGeometry(0.14, 0.22, 10.5, 6);
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.5, roughness: 0.4 });
+      const poleMesh = new THREE.InstancedMesh(poleGeo, poleMat, lampCount);
+      let idx = 0;
+      for (let z = 150; z > -TOTAL_LENGTH - 200; z -= 45) {
+        dummy.position.set(-19.2, 5.25, z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        poleMesh.setMatrixAt(idx++, dummy.matrix);
+
+        dummy.position.set(19.2, 5.25, z);
+        dummy.updateMatrix();
+        poleMesh.setMatrixAt(idx++, dummy.matrix);
+      }
+      scene.add(poleMesh);
+
+      // InstancedMesh: Roadside Beijing Poplar/Willow Trees
+      const treeSpacing = 22;
+      const treeCount = Math.floor(roadLen / treeSpacing) * 2;
+      const trunkGeo = new THREE.CylinderGeometry(0.25, 0.38, 4.5, 6);
+      const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5c4a38 });
+      const crownGeo = new THREE.DodecahedronGeometry(3.4, 1);
+      const crownMat = new THREE.MeshLambertMaterial({ color: 0x4b6e3c });
+
+      const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+      const crowns = new THREE.InstancedMesh(crownGeo, crownMat, treeCount);
+
+      let tIdx = 0;
+      for (let z = 150; z > -TOTAL_LENGTH - 200; z -= treeSpacing) {
+        for (const side of [-1, 1]) {
+          const tx = side * (24 + (tIdx % 3) * 3.5);
+          const scale = 0.85 + (tIdx % 5) * 0.14;
+          dummy.position.set(tx, 2.2 * scale, z + (tIdx % 4) * 2);
+          dummy.scale.set(scale, scale, scale);
+          dummy.rotation.set(0, tIdx * 0.7, 0);
+          dummy.updateMatrix();
+          trunks.setMatrixAt(tIdx, dummy.matrix);
+
+          dummy.position.set(tx, 6.2 * scale, z + (tIdx % 4) * 2);
+          dummy.scale.set(scale, scale * 1.25, scale);
+          dummy.updateMatrix();
+          crowns.setMatrixAt(tIdx, dummy.matrix);
+          tIdx++;
+        }
+      }
+      scene.add(trunks);
+      scene.add(crowns);
+    }
+
+    function buildBridgesAndSigns() {
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0x7a8594, metalness: 0.55, roughness: 0.45 });
+      const concreteMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.85 });
+
+      BRIDGES.forEach((b) => {
+        // 1. Highway Gantry + Green Sign + LED Board (placed 70m before bridge)
+        const gz = b.z + 70;
+        const gantryGroup = new THREE.Group();
+        gantryGroup.position.set(9.5, 0, gz);
+
+        // Two vertical steel pillars
+        const pLeft = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 9.2, 8), steelMat);
+        pLeft.position.set(-9.2, 4.6, 0);
+        gantryGroup.add(pLeft);
+
+        const pRight = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 9.2, 8), steelMat);
+        pRight.position.set(9.2, 4.6, 0);
+        gantryGroup.add(pRight);
+
+        // Overhead truss beam
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(19.2, 0.65, 0.65), steelMat);
+        beam.position.set(0, 8.6, 0);
+        gantryGroup.add(beam);
+
+        // Green Chinese Highway Sign
+        const signTex = createHighwaySignTexture(b);
+        const signMat = new THREE.MeshBasicMaterial({ map: signTex });
+        const signMesh = new THREE.Mesh(new THREE.BoxGeometry(9.6, 4.4, 0.2), [
+          steelMat, steelMat, steelMat, steelMat, signMat, steelMat
+        ]);
+        signMesh.position.set(-2.2, 8.1, 0.35);
+        gantryGroup.add(signMesh);
+
+        // Adjacent LED Variable Message Sign
+        const ledTex = createLedSignTexture(b.led);
+        const ledMat = new THREE.MeshBasicMaterial({ map: ledTex });
+        const ledMesh = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.7, 0.25), [
+          steelMat, steelMat, steelMat, steelMat, ledMat, steelMat
+        ]);
+        ledMesh.position.set(5.6, 8.1, 0.35);
+        gantryGroup.add(ledMesh);
+
+        scene.add(gantryGroup);
+
+        // 2. Overpass / Interchange Bridge Deck spanning all 8 lanes
+        const deckWidth = b.type === "pedestrian" ? 5.5 : (b.type === "interchange" ? 18 : 11);
+        const deckY = b.type === "pedestrian" ? 7.2 : 8.5;
+
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(72, 1.4, deckWidth), concreteMat);
+        deck.position.set(0, deckY, b.z);
+        scene.add(deck);
+
+        // Bridge railings
+        const rail1 = new THREE.Mesh(new THREE.BoxGeometry(72, 1.1, 0.35), steelMat);
+        rail1.position.set(0, deckY + 1.1, b.z + deckWidth / 2 - 0.2);
+        scene.add(rail1);
+
+        const rail2 = new THREE.Mesh(new THREE.BoxGeometry(72, 1.1, 0.35), steelMat);
+        rail2.position.set(0, deckY + 1.1, b.z - deckWidth / 2 + 0.2);
+        scene.add(rail2);
+
+        // Bridge support piers outside highway
+        for (const px of [-21, 0, 21]) {
+          const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.0, deckY, 10), concreteMat);
+          pier.position.set(px, deckY / 2, b.z);
+          scene.add(pier);
+        }
+      });
+    }
+
+    // ================= 5. ICONIC OLYMPIC LANDMARKS (北辰桥 / 亚运村) =================
+    function buildOlympicLandmarks() {
+      // Positioned on the North (-X) side near 北辰桥 (z = -6250 to -6550)
+
+      // 1. Bird's Nest (国家体育场)
+      const nestGroup = new THREE.Group();
+      nestGroup.position.set(-145, 0, -6380);
+
+      // Inner warm glowing stadium bowl
+      const bowlGeo = new THREE.CylinderGeometry(62, 52, 34, 32, 1, true);
+      const bowlMat = new THREE.MeshStandardMaterial({
+        color: 0x991b1b,
+        emissive: 0x450a0a,
+        roughness: 0.7,
+        side: THREE.DoubleSide
+      });
+      const bowl = new THREE.Mesh(bowlGeo, bowlMat);
+      bowl.position.y = 17;
+      bowl.scale.set(1.25, 1, 0.92);
+      nestGroup.add(bowl);
+
+      // Outer interlocking steel lattice ribs
+      const latticeMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.65, roughness: 0.35 });
+      for (let i = 0; i < 24; i++) {
+        const angle = (i / 24) * Math.PI * 2;
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(68, 1.4, 6, 28, Math.PI * 0.55), latticeMat);
+        rib.position.y = 12;
+        rib.rotation.y = angle;
+        rib.rotation.z = 0.35 + (i % 2 === 0 ? 0.25 : -0.25);
+        rib.scale.set(1.22, 0.62, 0.9);
+        nestGroup.add(rib);
+      }
+
+      // Upper saddle rim
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(65, 2.2, 8, 40), latticeMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 35;
+      rim.scale.set(1.22, 0.9, 1);
+      nestGroup.add(rim);
+
+      scene.add(nestGroup);
+
+      // 2. Water Cube (水立方)
+      const cubeTex = createWaterCubeTexture();
+      const cubeMat = new THREE.MeshStandardMaterial({
+        map: cubeTex,
+        emissive: 0x0369a1,
+        emissiveIntensity: 0.35,
+        roughness: 0.25,
+        metalness: 0.15
+      });
+      const waterCube = new THREE.Mesh(new THREE.BoxGeometry(92, 26, 92), cubeMat);
+      waterCube.position.set(-140, 13, -6180);
+      scene.add(waterCube);
+
+      // 3. Olympic Tower (奥林匹克塔 / 钉子塔)
+      const towerGroup = new THREE.Group();
+      towerGroup.position.set(-220, 0, -6520);
+      const towerMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.45, roughness: 0.35 });
+      const podGlassMat = new THREE.MeshStandardMaterial({
+        color: 0xbae6fd,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.3,
+        metalness: 0.6,
+        roughness: 0.2
+      });
+
+      const shafts = [
+        { x: 0,   z: 0,   h: 225, r: 4.5, podR: 16 },
+        { x: -16, z: 10,  h: 192, r: 3.4, podR: 12 },
+        { x: 16,  z: 10,  h: 175, r: 3.2, podR: 11 },
+        { x: -14, z: -14, h: 158, r: 3.0, podR: 10 },
+        { x: 15,  z: -13, h: 142, r: 2.8, podR: 9.5 }
+      ];
+
+      shafts.forEach((s) => {
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(s.r * 0.85, s.r, s.h, 12), towerMat);
+        shaft.position.set(s.x, s.h / 2, s.z);
+        towerGroup.add(shaft);
+
+        const pod = new THREE.Mesh(new THREE.CylinderGeometry(s.podR, s.podR * 0.82, 7.5, 20), podGlassMat);
+        pod.position.set(s.x, s.h, s.z);
+        towerGroup.add(pod);
+
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(s.podR * 1.05, s.podR * 1.05, 1.5, 20), towerMat);
+        cap.position.set(s.x, s.h + 4.2, s.z);
+        towerGroup.add(cap);
+      });
+
+      scene.add(towerGroup);
+    }
+
+    // ================= 6. PROCEDURAL BEIJING CITY SKYLINE =================
+    function buildCitySkyline() {
+      const glassMat = new THREE.MeshStandardMaterial({ map: createBuildingTexture("glass"), roughness: 0.35, metalness: 0.3 });
+      const resMat = new THREE.MeshStandardMaterial({ map: createBuildingTexture("residential"), roughness: 0.85 });
+      const offMat = new THREE.MeshStandardMaterial({ map: createBuildingTexture("office"), roughness: 0.7 });
+
+      const mats = [glassMat, resMat, offMat];
+      const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+
+      const perMatMatrices = [[], [], []];
+      const dummy = new THREE.Object3D();
+
+      // Deterministic pseudo-random generator for consistent skyline
+      let seed = 4219;
+      function rand() {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      }
+
+      for (let z = 100; z > -TOTAL_LENGTH - 200; z -= 42) {
+        for (const side of [-1, 1]) {
+          // Leave open plaza on North (-1) side for Bird's Nest & Water Cube
+          if (side === -1 && z < -6050 && z > -6620) continue;
+
+          // Front row & back row buildings
+          for (let row = 0; row < 2; row++) {
+            const w = 18 + rand() * 24;
+            const d = 16 + rand() * 22;
+
+            // Taller glass towers near Zhongguancun (0-1.5km) and Yayuncun (6.8-8.5km)
+            let h = 22 + rand() * 48;
+            let matIdx = Math.floor(rand() * 3);
+            if (z > -1500 || z < -6900) {
+              h += 28 + rand() * 45;
+              if (rand() > 0.35) matIdx = 0; // Glass towers
+            }
+
+            const dist = row === 0 ? (42 + rand() * 14) : (85 + rand() * 40);
+            dummy.position.set(side * dist, h / 2, z + (rand() - 0.5) * 16);
+            dummy.scale.set(w, h, d);
+            dummy.rotation.set(0, 0, 0);
+            dummy.updateMatrix();
+            perMatMatrices[matIdx].push(dummy.matrix.clone());
+          }
+        }
+      }
+
+      perMatMatrices.forEach((list, idx) => {
+        const inst = new THREE.InstancedMesh(boxGeo, mats[idx], list.length);
+        list.forEach((m, i) => inst.setMatrixAt(i, m));
+        scene.add(inst);
+      });
+    }
+
+    // ================= 7. PLAYER CAR (TAYCAN / SU7 INSPIRED SEDAN) =================
+    function buildPlayerCar() {
+      playerCar = new THREE.Group();
+
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: 0x3b424c,
+        metalness: 0.78,
+        roughness: 0.22
+      });
+      const cabinMat = new THREE.MeshStandardMaterial({
+        color: 0x111827,
+        metalness: 0.9,
+        roughness: 0.1
+      });
+      const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.7 });
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.85 });
+      const rimMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.8, roughness: 0.25 });
+
+      // Lower chassis
+      const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.58, 4.75), bodyMat);
+      lowerBody.position.set(0, 0.58, 0);
+      lowerBody.castShadow = true;
+      playerCar.add(lowerBody);
+
+      // Sculpted hood & rear deck
+      const upperBody = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.28, 4.1), bodyMat);
+      upperBody.position.set(0, 0.92, 0.1);
+      playerCar.add(upperBody);
+
+      // Aerodynamic glass cabin
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.54, 2.25), cabinMat);
+      cabin.position.set(0, 1.24, 0.18);
+      playerCar.add(cabin);
+
+      // Side mirrors
+      const mirrorGeo = new THREE.BoxGeometry(0.26, 0.12, 0.18);
+      const mL = new THREE.Mesh(mirrorGeo, bodyMat);
+      mL.position.set(-1.08, 1.05, -0.55);
+      playerCar.add(mL);
+      const mR = new THREE.Mesh(mirrorGeo, bodyMat);
+      mR.position.set(1.08, 1.05, -0.55);
+      playerCar.add(mR);
+
+      // Full-width glowing red LED taillight bar
+      taillightMat = new THREE.MeshStandardMaterial({
+        color: 0xff1e1e,
+        emissive: 0xdc2626,
+        emissiveIntensity: 1.4
+      });
+      const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.11, 0.08), taillightMat);
+      tailBar.position.set(0, 0.86, 2.38);
+      playerCar.add(tailBar);
+
+      // Rear diffuser
+      const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.22, 0.12), darkTrimMat);
+      diffuser.position.set(0, 0.36, 2.36);
+      playerCar.add(diffuser);
+
+      // Beijing EV Green License Plate
+      const plateMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.16, 0.05), plateMat);
+      plate.position.set(0, 0.58, 2.39);
+      playerCar.add(plate);
+
+      // Front LED headlights
+      const headMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+      const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.12, 0.08), headMat);
+      hlL.position.set(-0.68, 0.72, -2.38);
+      playerCar.add(hlL);
+      const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.12, 0.08), headMat);
+      hlR.position.set(0.68, 0.72, -2.38);
+      playerCar.add(hlR);
+
+      // 4 Rotating Wheels
+      const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 16);
+      wheelGeo.rotateZ(Math.PI / 2);
+      const rimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.3, 12);
+      rimGeo.rotateZ(Math.PI / 2);
+
+      const wheelPositions = [
+        [-1.02, 0.36, -1.42],
+        [ 1.02, 0.36, -1.42],
+        [-1.02, 0.36,  1.42],
+        [ 1.02, 0.36,  1.42]
+      ];
+      wheelPositions.forEach((pos) => {
+        const wGroup = new THREE.Group();
+        wGroup.position.set(pos[0], pos[1], pos[2]);
+        wGroup.add(new THREE.Mesh(wheelGeo, wheelMat));
+        wGroup.add(new THREE.Mesh(rimGeo, rimMat));
+        playerCar.add(wGroup);
+        playerWheels.push(wGroup);
+      });
+
+      playerCar.position.set(carState.x, 0, carState.z);
+      scene.add(playerCar);
+    }
+
+    // ================= 8. AI TRAFFIC POOL =================
+    function createTrafficVehicle(type) {
+      const g = new THREE.Group();
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.2, metalness: 0.7 });
+      const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111111 });
+
+      if (type === "bus") {
+        // Beijing Public Bus (White & Red)
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(2.5, 2.7, 10.2),
+          new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 })
+        );
+        body.position.y = 1.65;
+        g.add(body);
+
+        const stripe = new THREE.Mesh(
+          new THREE.BoxGeometry(2.54, 0.65, 10.22),
+          new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 })
+        );
+        stripe.position.y = 1.0;
+        g.add(stripe);
+
+        const win = new THREE.Mesh(new THREE.BoxGeometry(2.53, 1.0, 9.4), glassMat);
+        win.position.y = 2.15;
+        g.add(win);
+        g.userData.halfLen = 5.2;
+        g.userData.halfWid = 1.3;
+      } else if (type === "taxi") {
+        // Iconic Beijing Taxi (Gold top + Blue bottom)
+        const bottom = new THREE.Mesh(
+          new THREE.BoxGeometry(1.9, 0.65, 4.4),
+          new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.4 })
+        );
+        bottom.position.y = 0.6;
+        g.add(bottom);
+
+        const top = new THREE.Mesh(
+          new THREE.BoxGeometry(1.62, 0.52, 2.2),
+          new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.35 })
+        );
+        top.position.y = 1.18;
+        g.add(top);
+
+        const roofSign = new THREE.Mesh(
+          new THREE.BoxGeometry(0.6, 0.2, 0.25),
+          new THREE.MeshBasicMaterial({ color: 0xfef08a })
+        );
+        roofSign.position.y = 1.54;
+        g.add(roofSign);
+        g.userData.halfLen = 2.3;
+        g.userData.halfWid = 1.0;
+      } else {
+        // Sedan / SUV
+        const colors = [0xe2e8f0, 0x1e293b, 0x475569, 0x991b1b, 0x0f766e, 0x334155];
+        const col = colors[Math.floor(Math.random() * colors.length)];
+        const isSuv = type === "suv";
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(1.95, isSuv ? 0.85 : 0.62, 4.5),
+          new THREE.MeshStandardMaterial({ color: col, metalness: 0.45, roughness: 0.35 })
+        );
+        body.position.y = isSuv ? 0.72 : 0.58;
+        g.add(body);
+
+        const cab = new THREE.Mesh(
+          new THREE.BoxGeometry(1.65, isSuv ? 0.65 : 0.5, isSuv ? 2.7 : 2.1),
+          glassMat
+        );
+        cab.position.y = isSuv ? 1.42 : 1.14;
+        g.add(cab);
+        g.userData.halfLen = 2.35;
+        g.userData.halfWid = 1.02;
+      }
+
+      // Taillights
+      const tl = new THREE.Mesh(
+        new THREE.BoxGeometry(1.6, 0.14, 0.06),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+      );
+      tl.position.set(0, 0.72, g.userData.halfLen - 0.05);
+      g.add(tl);
+
+      return g;
+    }
+
+    function buildTrafficPool() {
+      const eastLanes = [3.5, 7.5, 11.5, 15.5];
+      const westLanes = [-3.5, -7.5, -11.5, -15.5];
+      const totalVehicles = 44;
+
+      for (let i = 0; i < totalVehicles; i++) {
+        const isEast = i < 24;
+        const laneArr = isEast ? eastLanes : westLanes;
+        const laneIdx = i % 4;
+
+        let type = "sedan";
+        if (laneIdx === 3 && Math.random() < 0.35) type = "bus";
+        else if (Math.random() < 0.25) type = "taxi";
+        else if (Math.random() < 0.35) type = "suv";
+
+        const mesh = createTrafficVehicle(type);
+        const speed = isEast
+          ? (type === "bus" ? 14 : 18 + Math.random() * 9)
+          : -(type === "bus" ? 15 : 20 + Math.random() * 10);
+
+        if (!isEast) mesh.rotation.y = Math.PI;
+
+        const z = -60 - Math.random() * 680;
+        mesh.position.set(laneArr[laneIdx], 0, z);
+        scene.add(mesh);
+
+        trafficCars.push({
+          mesh,
+          isEast,
+          laneX: laneArr[laneIdx],
+          speed,
+          type
+        });
+      }
+    }
+
+    // ================= 9. INPUT & UI CONTROLS =================
+    function setupControls() {
+      window.addEventListener("keydown", (e) => {
+        const k = e.key.toLowerCase();
+        if (k === "w" || e.key === "ArrowUp") keys.up = true;
+        if (k === "s" || e.key === "ArrowDown") keys.down = true;
+        if (k === "a" || e.key === "ArrowLeft") keys.left = true;
+        if (k === "d" || e.key === "ArrowRight") keys.right = true;
+        if (e.code === "Space") { keys.space = true; e.preventDefault(); }
+        if (k === "v") switchCamera();
+        if (k === "r") resetCar();
+      });
+
+      window.addEventListener("keyup", (e) => {
+        const k = e.key.toLowerCase();
+        if (k === "w" || e.key === "ArrowUp") keys.up = false;
+        if (k === "s" || e.key === "ArrowDown") keys.down = false;
+        if (k === "a" || e.key === "ArrowLeft") keys.left = false;
+        if (k === "d" || e.key === "ArrowRight") keys.right = false;
+        if (e.code === "Space") keys.space = false;
+      });
+
+      // Touch buttons
+      const bindTouch = (id, keyName) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const set = (val) => (e) => {
+          e.preventDefault();
+          keys[keyName] = val;
+          el.classList.toggle("active", val);
+        };
+        el.addEventListener("touchstart", set(true), { passive: false });
+        el.addEventListener("touchend", set(false), { passive: false });
+        el.addEventListener("mousedown", set(true));
+        el.addEventListener("mouseup", set(false));
+        el.addEventListener("mouseleave", set(false));
+      };
+      bindTouch("btn-left", "left");
+      bindTouch("btn-right", "right");
+      bindTouch("btn-gas", "up");
+      bindTouch("btn-brake", "down");
+
+      // Modal buttons
+      document.getElementById("btn-start").addEventListener("click", () => {
+        document.getElementById("start-modal").classList.add("hidden");
+        gameStarted = true;
+        startTime = performance.now();
+        showToast("已进入北四环西路，祝驾驶愉快！");
+      });
+
+      document.getElementById("btn-restart").addEventListener("click", () => {
+        document.getElementById("finish-modal").classList.add("hidden");
+        resetCar();
+        finishTriggered = false;
+        topSpeedKmh = 0;
+        startTime = performance.now();
+      });
+
+      document.getElementById("btn-continue").addEventListener("click", () => {
+        document.getElementById("finish-modal").classList.add("hidden");
+      });
+
+      window.addEventListener("resize", () => {
+        if (!camera || !renderer) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    function switchCamera() {
+      cameraMode = (cameraMode + 1) % 3;
+      document.getElementById("hud-cam-mode").textContent = "视角：" + cameraModeNames[cameraMode];
+      showToast("切换至：" + cameraModeNames[cameraMode]);
+    }
+
+    function resetCar() {
+      carState.x = 7.5;
+      carState.z = -10;
+      carState.speed = 0;
+      carState.yaw = 0;
+      carState.steerAngle = 0;
+      carState.pitch = 0;
+      carState.roll = 0;
+      showToast("已重置回中关村一桥起点");
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    // ================= 10. PHYSICS, TRAFFIC & RADAR UPDATE =================
+    function updatePlayer(dt) {
+      if (!gameStarted) return;
+
+      const maxSpeed = 52; // ~187 km/h
+      const maxReverse = -14;
+      const accel = 22;
+      const brakeForce = 36;
+      const drag = 5.5;
+
+      carState.braking = false;
+
+      if (keys.up) {
+        carState.speed += accel * dt;
+      } else if (keys.down) {
+        if (carState.speed > 0.5) {
+          carState.speed -= brakeForce * dt;
+          carState.braking = true;
+        } else {
+          carState.speed -= 14 * dt;
+        }
+      } else {
+        // Natural rolling resistance
+        if (Math.abs(carState.speed) < 0.3) carState.speed = 0;
+        else carState.speed -= Math.sign(carState.speed) * drag * dt;
+      }
+
+      // Handbrake drift
+      if (keys.space) {
+        carState.braking = true;
+        carState.speed *= Math.max(0, 1 - 2.6 * dt);
+      }
+
+      carState.speed = Math.max(maxReverse, Math.min(maxSpeed, carState.speed));
+
+      // Speed-sensitive steering
+      const steerInput = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
+      const speedFactor = Math.min(1, Math.abs(carState.speed) / 8);
+      const highSpeedDamp = 1 / (1 + Math.abs(carState.speed) * 0.022);
+      const driftBoost = keys.space ? 1.45 : 1.0;
+
+      const targetSteer = steerInput * 0.55 * highSpeedDamp * driftBoost;
+      carState.steerAngle += (targetSteer - carState.steerAngle) * Math.min(1, dt * 10);
+
+      // Move car along -Z and X
+      const moveDir = carState.speed >= 0 ? 1 : -1;
+      carState.yaw += carState.steerAngle * speedFactor * moveDir * dt * 2.1;
+      carState.yaw = Math.max(-0.42, Math.min(0.42, carState.yaw));
+
+      // Gentle self-centering of yaw when not steering
+      if (steerInput === 0) {
+        carState.yaw *= Math.max(0, 1 - dt * 4.5);
+      }
+
+      carState.z -= Math.cos(carState.yaw) * carState.speed * dt;
+      carState.x -= Math.sin(carState.yaw) * carState.speed * dt;
+
+      // Clamp within Eastbound 4-lane highway barriers (x: 2.3 to 16.7)
+      if (carState.x < 2.35) {
+        carState.x = 2.35;
+        carState.yaw = Math.min(0, carState.yaw);
+        carState.speed *= 0.94;
+        carState.shake = Math.max(carState.shake, 0.25);
+      } else if (carState.x > 16.65) {
+        carState.x = 16.65;
+        carState.yaw = Math.max(0, carState.yaw);
+        carState.speed *= 0.94;
+        carState.shake = Math.max(carState.shake, 0.25);
+      }
+
+      // Prevent backing past start
+      if (carState.z > 20) carState.z = 20;
+
+      // Subtle chassis pitch & roll
+      const targetPitch = keys.up ? -0.022 : (carState.braking ? 0.032 : 0);
+      const targetRoll = -carState.steerAngle * speedFactor * 0.09;
+      carState.pitch += (targetPitch - carState.pitch) * Math.min(1, dt * 8);
+      carState.roll += (targetRoll - carState.roll) * Math.min(1, dt * 8);
+      carState.shake = Math.max(0, carState.shake - dt * 1.8);
+
+      // Update 3D car transform
+      playerCar.position.set(carState.x, 0, carState.z);
+      playerCar.rotation.set(carState.pitch, carState.yaw, carState.roll);
+
+      // Rotate wheels
+      const wheelSpin = carState.speed * dt * 2.8;
+      playerWheels.forEach((w) => { w.rotation.x -= wheelSpin; });
+
+      // Brighten taillights on braking
+      taillightMat.emissiveIntensity = carState.braking ? 3.8 : 1.2;
+
+      // Track stats & finish line (8.5 km)
+      const kmh = Math.round(Math.abs(carState.speed) * 3.6);
+      if (kmh > topSpeedKmh) topSpeedKmh = kmh;
+
+      if (!finishTriggered && -carState.z >= TOTAL_LENGTH) {
+        finishTriggered = true;
+        const elapsedSec = Math.floor((performance.now() - startTime) / 1000);
+        const mins = String(Math.floor(elapsedSec / 60)).padStart(2, "0");
+        const secs = String(elapsedSec % 60).padStart(2, "0");
+        document.getElementById("stat-time").textContent = `${mins}:${secs}`;
+        document.getElementById("stat-topspeed").textContent = `${topSpeedKmh} km/h`;
+        document.getElementById("finish-modal").classList.remove("hidden");
+      }
+    }
+
+    function updateTraffic(dt) {
+      trafficCars.forEach((tc) => {
+        tc.mesh.position.z -= tc.speed * dt;
+
+        // Recycle vehicles around player so highway always feels alive
+        const dz = tc.mesh.position.z - carState.z;
+        if (dz > 130) {
+          tc.mesh.position.z = carState.z - 460 - Math.random() * 220;
+        } else if (dz < -700) {
+          tc.mesh.position.z = carState.z + 80 + Math.random() * 40;
+        }
+
+        // Collision check with player (eastbound cars only)
+        if (tc.isEast) {
+          const dx = Math.abs(carState.x - tc.mesh.position.x);
+          const distZ = Math.abs(carState.z - tc.mesh.position.z);
+          if (dx < tc.mesh.userData.halfWid + 0.95 && distZ < tc.mesh.userData.halfLen + 2.2) {
+            // Soft arcade bounce & slowdown
+            carState.speed *= 0.45;
+            carState.shake = 0.55;
+            carState.x += (carState.x >= tc.mesh.position.x ? 1.2 : -1.2);
+          }
+        }
+      });
+    }
+
+    function updateCamera(dt) {
+      const shakeX = (Math.random() - 0.5) * carState.shake * 0.4;
+      const shakeY = (Math.random() - 0.5) * carState.shake * 0.3;
+
+      let targetPos = new THREE.Vector3();
+      let lookTarget = new THREE.Vector3();
+
+      if (cameraMode === 0) {
+        // Classic GTA Third-person chase
+        targetPos.set(carState.x + Math.sin(carState.yaw) * 4 + shakeX, 3.2 + shakeY, carState.z + 8.8);
+        lookTarget.set(carState.x, 1.35, carState.z - 18);
+      } else if (cameraMode === 1) {
+        // Close dynamic chase
+        targetPos.set(carState.x + shakeX, 2.35 + shakeY, carState.z + 6.2);
+        lookTarget.set(carState.x, 1.2, carState.z - 22);
+      } else {
+        // Hood first-person view
+        targetPos.set(carState.x + shakeX * 0.3, 1.48 + shakeY * 0.3, carState.z - 0.9);
+        lookTarget.set(carState.x - Math.sin(carState.yaw) * 12, 1.35, carState.z - 35);
+      }
+
+      camera.position.lerp(targetPos, Math.min(1, dt * 10));
+      camera.lookAt(lookTarget);
+    }
+
+    function updateHUD() {
+      const kmh = Math.round(Math.abs(carState.speed) * 3.6);
+      document.getElementById("hud-speed").textContent = kmh;
+
+      // Auto gear
+      let gear = "D1";
+      if (carState.speed < -0.5) gear = "R";
+      else if (kmh < 25) gear = "D1";
+      else if (kmh < 55) gear = "D2";
+      else if (kmh < 85) gear = "D3";
+      else if (kmh < 115) gear = "D4";
+      else if (kmh < 145) gear = "D5";
+      else gear = "D6";
+      document.getElementById("hud-gear").textContent = gear;
+
+      // Mileage & progress
+      const distKm = Math.max(0, Math.min(8.5, -carState.z / 1000));
+      document.getElementById("hud-mileage").textContent = distKm.toFixed(1) + " km";
+      document.getElementById("hud-progress").style.width = ((distKm / 8.5) * 100).toFixed(1) + "%";
+
+      // Current bridge & road name
+      let activeBridge = BRIDGES[0];
+      for (let i = 0; i < BRIDGES.length; i++) {
+        if (-carState.z >= Math.abs(BRIDGES[i].z) - 350) {
+          activeBridge = BRIDGES[i];
+        }
+      }
+      document.getElementById("hud-bridge").textContent = "当前路段：" + activeBridge.name;
+      document.getElementById("hud-road-cn").textContent = activeBridge.roadCN;
+      document.getElementById("hud-road-en").textContent = activeBridge.roadEN;
+
+      drawRadar();
+    }
+
+    function drawRadar() {
+      if (!radarCtx) return;
+      const w = 148, h = 148, cx = 74, cy = 74;
+      radarCtx.clearRect(0, 0, w, h);
+
+      // Dark map background
+      radarCtx.fillStyle = "#161d29";
+      radarCtx.fillRect(0, 0, w, h);
+
+      // Draw 8-lane highway strip centered vertically (player drives UP on radar = East)
+      const scale = 0.55; // pixels per meter
+      const playerOffsetX = carState.x * scale;
+
+      // Westbound & Eastbound asphalt on radar
+      radarCtx.fillStyle = "#334155";
+      radarCtx.fillRect(cx - playerOffsetX - 18 * scale, 0, 36 * scale, h);
+
+      // Median line
+      radarCtx.fillStyle = "#10b981";
+      radarCtx.fillRect(cx - playerOffsetX - 1, 0, 2, h);
+
+      // Draw upcoming bridges as horizontal crossbars
+      BRIDGES.forEach((b) => {
+        const dy = (b.z - carState.z) * scale; // negative means ahead (up)
+        const py = cy + dy;
+        if (py > -10 && py < h + 10) {
+          radarCtx.fillStyle = "rgba(251, 191, 36, 0.75)";
+          radarCtx.fillRect(0, py - 3, w, 6);
+        }
+      });
+
+      // Draw nearby AI traffic dots
+      trafficCars.forEach((tc) => {
+        const dx = (tc.mesh.position.x - carState.x) * scale;
+        const dy = (tc.mesh.position.z - carState.z) * scale;
+        const px = cx + dx;
+        const py = cy + dy;
+        if (px > 4 && px < w - 4 && py > 4 && py < h - 4) {
+          radarCtx.fillStyle = tc.isEast ? "#94a3b8" : "#f87171";
+          radarCtx.beginPath();
+          radarCtx.arc(px, py, tc.type === "bus" ? 3.2 : 2.2, 0, Math.PI * 2);
+          radarCtx.fill();
+        }
+      });
+
+      // Player directional arrow
+      radarCtx.save();
+      radarCtx.translate(cx, cy);
+      radarCtx.rotate(-carState.yaw);
+      radarCtx.fillStyle = "#38bdf8";
+      radarCtx.beginPath();
+      radarCtx.moveTo(0, -8);
+      radarCtx.lineTo(6, 7);
+      radarCtx.lineTo(0, 4);
+      radarCtx.lineTo(-6, 7);
+      radarCtx.closePath();
+      radarCtx.fill();
+      radarCtx.restore();
+    }
+
+    // ================= 11. MAIN ANIMATION LOOP =================
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      updatePlayer(dt);
+      updateTraffic(dt);
+      updateCamera(dt);
+      updateHUD();
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      radarCtx = document.getElementById("radar-canvas").getContext("2d");
+      initScene();
+      setupControls();
+      animate();
+    };
+  </script>
+</body>
+</html>
